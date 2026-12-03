@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>T-80BVM — дуэль</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e13; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #e8edf5; }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; cursor: crosshair; }
+
+  .panel {
+    position: fixed; backdrop-filter: blur(12px);
+    background: rgba(17, 22, 31, 0.82);
+    border: 1px solid rgba(120, 150, 200, 0.18);
+    border-radius: 14px; padding: 12px 16px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    user-select: none;
+  }
+  #top { top: 16px; left: 16px; }
+  #top h1 { margin: 0; font-size: 15px; letter-spacing: .4px; font-weight: 600; }
+  #top h1 span { color: #6ea8ff; }
+  #top p { margin: 4px 0 0; font-size: 11.5px; color: #8fa0b8; }
+
+  #help { top: 90px; left: 16px; font-size: 12px; color: #aebbd0; line-height: 1.85; }
+  #help b { color: #e8edf5; font-weight: 600; }
+  kbd {
+    display: inline-block; min-width: 20px; text-align: center;
+    padding: 1px 6px; margin: 0 1px; border-radius: 5px;
+    background: rgba(90,120,170,.25); border: 1px solid rgba(120,160,220,.35);
+    font-family: inherit; font-size: 11px; color: #dfe8f6;
+  }
+
+  #hud { top: 16px; right: 16px; width: 210px; }
+  #hud .line { display: flex; justify-content: space-between; gap: 14px; font-size: 11.5px; color: #aebbd0; padding: 2px 0; }
+  #hud .line b { color: #e8edf5; font-variant-numeric: tabular-nums; }
+  #hud .big { font-size: 18px; color: #7cc0ff; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pips { display: flex; gap: 2px; margin: 3px 0 8px; }
+  .pips i { flex: 1; height: 5px; border-radius: 2px; background: #3f7ee6; transition: background .15s; }
+  .pips i.off { background: #2a3340; }
+  #hpEnemy + .pips i { background: #d9534f; }
+  #hpEnemy + .pips i.off { background: #3a2628; }
+  .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: #7f90a8; margin-top: 2px; }
+
+  #reticle {
+    position: fixed; left: 50%; top: 50%; width: 30px; height: 30px;
+    margin: -15px 0 0 -15px; pointer-events: none; opacity: 0; transition: opacity .12s;
+  }
+  #reticle.on { opacity: 1; }
+  #reticle::before, #reticle::after {
+    content: ""; position: absolute; background: rgba(140, 210, 255, .95);
+    box-shadow: 0 0 7px rgba(80,170,255,.9);
+  }
+  #reticle::before { left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; }
+  #reticle::after { top: 50%; left: 0; height: 2px; width: 100%; margin-top: -1px; }
+  #reticle .dot {
+    position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+    border-radius: 50%; border: 2px solid #9fd4ff; box-shadow: 0 0 8px #5cb4ff;
+  }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
+    font-size: 14px; color: #ffd27a; opacity: 0; transition: opacity .25s;
+    text-shadow: 0 2px 14px rgba(0,0,0,.85); pointer-events: none; font-weight: 600;
+  }
+  #toast.on { opacity: 1; }
+
+  #result {
+    position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(6, 9, 14, .55); z-index: 40; backdrop-filter: blur(3px);
+  }
+  #result.on { display: flex; }
+  #result .title { font-size: 46px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 4px 30px rgba(0,0,0,.8); }
+  #result.win .title { color: #7cd992; }
+  #result.lose .title { color: #ff7b7b; }
+  #result .sub { margin-top: 12px; font-size: 14px; color: #b9c6d8; }
+  #result .sub kbd { margin: 0 4px; }
+
+  #hint { bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: #8494ab; }
+
+  #loading {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; background: #0b0e13; z-index: 50; transition: opacity .5s;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  #loading .title { font-size: 14px; color: #aebbd0; letter-spacing: .3px; }
+  #bar { width: 280px; height: 4px; background: #1c2432; border-radius: 4px; overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #3f7ee6, #7cc0ff); transition: width .2s; }
+  #pct { font-size: 12px; color: #6ea8ff; font-variant-numeric: tabular-nums; }
+  #err { color: #ff7b7b; font-size: 12px; max-width: 70vw; text-align: center; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="panel" id="top">
+  <h1>T-80BVM <span>· дуэль</span></h1>
+  <p>15 попаданий у каждого. Кто первый — тот и прав</p>
+</div>
+
+<div class="panel" id="help">
+  <div><kbd>W</kbd><kbd>S</kbd> — вперёд / назад</div>
+  <div><kbd>A</kbd><kbd>D</kbd> — поворот корпуса</div>
+  <div><kbd>ЛКМ</kbd> — выстрел</div>
+  <div><kbd>ПКМ</kbd> — прицел (камера на курсор)</div>
+  <div><kbd>Колесо</kbd> — кратность зума 1–4×</div>
+  <div><kbd>R</kbd> — перезапуск</div>
+</div>
+
+<div class="panel" id="hud">
+  <div class="label">Вы · цель 15</div>
+  <div class="line"><span>Попадания</span><b class="big" id="hits">0 / 15</b></div>
+  <div class="pips" id="hpPlayer"></div>
+  <div class="label">Противник</div>
+  <div class="line"><span>Его прочность</span><b id="hpEnemyNum">15</b></div>
+  <div class="pips" id="hpEnemy"></div>
+  <div class="line"><span>Направление</span><b id="enemyDir">—</b></div>
+  <div class="line"><span>Выстрелы</span><b id="shots">0</b></div>
+  <div class="line"><span>Скорость</span><b id="spd">0.0 м/с</b></div>
+  <div class="line"><span>Зум</span><b id="zoomVal">1.0×</b></div>
+</div>
+
+<div id="reticle"><div class="dot"></div></div>
+<div id="toast"></div>
+<div id="result"><div class="title" id="resultText"></div><div class="sub">Нажми <kbd>R</kbd>, чтобы начать заново</div></div>
+<div id="hint" class="panel">Курсор — цель для башни · <kbd>R</kbd> — заново</div>
+
+<div id="loading">
+  <div class="title">Загрузка дуэли…</div>
+  <div id="bar"><i></i></div>
+  <div id="pct">0%</div>
+  <div id="err"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
